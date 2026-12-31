@@ -1,0 +1,77 @@
+from pathlib import Path
+import re
+
+src = Path("/mnt/data/egg_sky_runner_5_levels.html")
+html = src.read_text(encoding="utf-8")
+
+html = html.replace(
+    '<div class="hud"><div class="pill" id="mode">🏃 Running</div><div class="pill" id="message">Collect 10 stars!</div></div>',
+    '<div class="hud"><div class="pill" id="mode">🏃 Running</div><div class="pill" id="message">Collect stars and power-ups!</div><div class="pill">🛡️ <span id="shield">0</span></div></div>'
+)
+html = html.replace(
+    '</div>\n<p class="note">',
+    '</div>\n<div class="controls" style="grid-template-columns:1fr 1fr;margin-top:7px"><button id="sound">🔊 SOUND ON</button><button id="pause">⏸ PAUSE</button></div>\n<p class="note">',
+    1
+)
+html = html.replace(
+    'Clear 5 levels by collecting stars. Each new level gets faster! Use arrow keys or buttons, collect ⭐ stars and dodge crates. Tap the game after a crash to restart.',
+    'Collect stars, grab glowing power-ups, avoid crates and flying enemies. Sound starts after your first tap. Use arrow keys or buttons; tap after a crash to restart.'
+)
+html = html.replace(
+    "let best=Number(localStorage.getItem('eggSkyBest')||0),score=0,playing=true,frame=0,speed=3.4,cycle=false,level=1;",
+    "let best=Number(localStorage.getItem('eggSkyBest')||0),score=0,playing=true,paused=false,frame=0,speed=3.4,cycle=false,level=1,shields=0,soundOn=true,audioCtx=null;"
+)
+html = html.replace("let objects=[];", "let objects=[];")
+html = html.replace(
+    "function reset(){score=0;level=1;frame=0;speed=3.4;objects=[];",
+    "function reset(){score=0;level=1;frame=0;speed=3.4;objects=[];shields=0;document.getElementById('shield').textContent=0;paused=false;document.getElementById('pause').textContent='⏸ PAUSE';"
+)
+html = re.sub(
+    r"function spawn\(\)\{.*?\}",
+    """function spawn(){let lane=Math.floor(Math.random()*3),r=Math.random();let type=r<.52?'star':r<.73?'crate':r<.88?'power':'enemy';objects.push({lane,y:-45,type,taken:false,phase:Math.random()*6});}""",
+    html, count=1
+)
+html = html.replace(
+    "function drawSky(){",
+    """function beep(freq=520,duration=.09,wave='sine'){if(!soundOn)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();let o=audioCtx.createOscillator(),gain=audioCtx.createGain();o.type=wave;o.frequency.value=freq;gain.gain.setValueAtTime(.05,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);o.connect(gain);gain.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+duration)}catch(e){}}\nfunction drawSky(){"""
+)
+html = re.sub(
+    r"function drawObjects\(\)\{.*?\n\}",
+    """function drawObjects(){objects.forEach(o=>{let x=laneX[o.lane],y=o.y,scale=.48+y/1050;ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+if(o.type==='star'){ctx.fillStyle='#ffd21c';ctx.strokeStyle='#e58a00';ctx.lineWidth=3;ctx.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5,r=i%2?12:26;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();ctx.stroke()}
+else if(o.type==='crate'){ctx.fillStyle='#9b6336';ctx.fillRect(-25,-25,50,50);ctx.strokeStyle='#593b29';ctx.lineWidth=4;ctx.strokeRect(-25,-25,50,50);ctx.beginPath();ctx.moveTo(-21,-21);ctx.lineTo(21,21);ctx.moveTo(21,-21);ctx.lineTo(-21,21);ctx.stroke()}
+else if(o.type==='power'){ctx.shadowColor='#40fff1';ctx.shadowBlur=20;ctx.fillStyle='#35e8e0';ctx.beginPath();ctx.arc(0,0,23,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#075a75';ctx.font='bold 28px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('⚡',0,1)}
+else{let bob=Math.sin(frame*.12+o.phase)*5;ctx.translate(0,bob);ctx.fillStyle='#ed6c64';ctx.beginPath();ctx.arc(0,0,24,0,7);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.arc(-8,-4,6,0,7);ctx.arc(8,-4,6,0,7);ctx.fill();ctx.fillStyle='#24364d';ctx.beginPath();ctx.arc(-7,-3,2.5,0,7);ctx.arc(9,-3,2.5,0,7);ctx.fill();ctx.strokeStyle='#8b3434';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,8,8,.1,Math.PI-.1);ctx.stroke();ctx.fillStyle='white';ctx.beginPath();ctx.ellipse(-28,5,12,5,-.3,0,7);ctx.ellipse(28,5,12,5,.3,0,7);ctx.fill()}
+ctx.restore()})}""",
+    html, count=1, flags=re.S
+)
+html = html.replace(
+    "function loop(){update();render();requestAnimationFrame(loop)}",
+    "function loop(){if(!paused)update();render();requestAnimationFrame(loop)}"
+)
+html = html.replace(
+    "document.getElementById('left').onclick=()=>move(-1);",
+    """document.getElementById('sound').onclick=()=>{soundOn=!soundOn;document.getElementById('sound').textContent=soundOn?'🔊 SOUND ON':'🔇 SOUND OFF';if(soundOn)beep(600,.1)};
+document.getElementById('pause').onclick=()=>{if(!playing)return;paused=!paused;document.getElementById('pause').textContent=paused?'▶ RESUME':'⏸ PAUSE'};
+document.getElementById('left').onclick=()=>move(-1);"""
+)
+html = html.replace(
+    "if(o.type==='star'){o.taken=true;score++;scoreEl.textContent=score;",
+    "if(o.type==='star'){o.taken=true;score++;scoreEl.textContent=score;beep(780,.08,'triangle');"
+)
+html = html.replace(
+    "else if(egg.jump<28){endGame()}",
+    "else if(o.type==='power'){o.taken=true;shields=Math.min(3,shields+1);document.getElementById('shield').textContent=shields;document.getElementById('message').textContent='Shield power-up collected!';beep(620,.18,'square')}else if(shields>0){shields--;document.getElementById('shield').textContent=shields;o.taken=true;document.getElementById('message').textContent='Shield saved you!';beep(180,.18,'sawtooth')}else{endGame();beep(130,.35,'sawtooth')}"
+)
+html = html.replace(
+    "if(!playing){ctx.fillStyle='rgba(9,35,65,.72)';",
+    "if(paused){ctx.fillStyle='rgba(9,35,65,.55)';ctx.fillRect(0,0,480,650);ctx.fillStyle='white';ctx.textAlign='center';ctx.font='bold 42px system-ui';ctx.fillText('PAUSED',240,325);ctx.textAlign='left'}if(!playing){ctx.fillStyle='rgba(9,35,65,.72)';"
+)
+html = html.replace(
+    "ctx.fillStyle='#b88b58';ctx.beginPath();",
+    "ctx.fillStyle='#b88b58';ctx.beginPath();"
+)
+
+out = Path("/mnt/data/egg_sky_runner_deluxe.html")
+out.write_text(html, encoding="utf-8")
+print(f"Created: {out}")
